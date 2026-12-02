@@ -16,6 +16,8 @@ import {
   planningTime,
 } from "./engine";
 import "./style.css";
+import { catalogLookup, tleAgeDays } from "./catalog";
+import { linkBudget, rfDefaults, slantRangeKm, type RfInputs } from "./rf";
 import {
   History,
   emptyHistory,
@@ -95,6 +97,8 @@ export function App() {
       index: number;
     } | null>(null),
     [draft, setDraft] = useState<any>({}),
+    [noradId, setNoradId] = useState("25544"),
+    [catalogBusy, setCatalogBusy] = useState(false),
     [maintenanceStation, setMaintenanceStation] = useState("Chennai"),
     [maintStart, setMaintStart] = useState(EPOCH),
     [maintEnd, setMaintEnd] = useState("2000-06-28T06:00");
@@ -797,7 +801,7 @@ export function App() {
                   </select>
                 </label>
                 <div className="strip-note">
-                  SGP4 / SDP4<span>20-second visibility sampling</span>
+                  SGP4 / SDP4<span>20-second brackets · refined crossings</span>
                 </div>
               </div>
               {pendingWindow && (
@@ -1551,6 +1555,7 @@ export function App() {
                   </span>
                 </section>
               )}
+              <RfPanel selected={selected} config={config} />
               <section className="panel">
                 <div className="panel-heading">
                   <h2>Contacts at replay time</h2>
@@ -1747,7 +1752,7 @@ export function App() {
                 : "Java mission planning service"}
             </span>
             <span>
-              Historical TLE fixture · Simulated telemetry · Priority-based
+              Historical or imported TLE · Simulated telemetry · Priority-based
               scheduling
             </span>
           </footer>
@@ -1863,6 +1868,65 @@ export function App() {
                       }
                     />
                   </label>
+                  <div className="catalog-import">
+                    <div>
+                      <b>Import orbital elements</b>
+                      <p>Look up a current public CelesTrak TLE by NORAD catalogue ID. The imported orbit is not spacecraft telemetry.</p>
+                    </div>
+                    <div className="catalog-import-row">
+                      <label>
+                        NORAD ID
+                        <input
+                          aria-label="NORAD catalogue ID"
+                          type="number"
+                          min="1"
+                          max="99999"
+                          value={noradId}
+                          onChange={(e) => setNoradId(e.target.value)}
+                        />
+                      </label>
+                      <button
+                        type="button"
+                        className="button secondary"
+                        disabled={catalogBusy || busy}
+                        onClick={async () => {
+                          setCatalogBusy(true);
+                          setError("");
+                          try {
+                            const item = await catalogLookup(Number(noradId));
+                            setDraft((old: any) => ({
+                              ...old,
+                              name: item.name,
+                              line1: item.line1,
+                              line2: item.line2,
+                            }));
+                            notify("Imported " + item.name + " · TLE epoch " + item.epoch.slice(0, 10));
+                          } catch (e) {
+                            setError(e instanceof Error ? e.message : "Catalog import failed");
+                          } finally {
+                            setCatalogBusy(false);
+                          }
+                        }}
+                      >
+                        {catalogBusy ? "Looking up…" : "Import TLE"}
+                      </button>
+                    </div>
+                    {draft.line1 && /^1 /.test(draft.line1) && (
+                      <div className="catalog-epoch" role="note">
+                        {(() => {
+                          const age = tleAgeDays(draft as Satellite, Date.parse(draftStart + "Z"));
+                          return (
+                            <>
+                              TLE age at plan start: <strong>{Math.abs(age).toFixed(1)} days</strong>
+                              {Math.abs(age) > 14 && (
+                                <span className="stale-warning"> · Warning: orbital data is far from the planning epoch; prediction accuracy can degrade.</span>
+                              )}
+                            </>
+                          );
+                        })()}
+                      </div>
+                    )}
+                  </div>
                   <p className="form-help">
                     The sample missions share a historical reference orbit to
                     make resource competition visible.
@@ -1947,5 +2011,63 @@ export function App() {
         </div>
       )}
     </div>
+  );
+}
+
+function RfPanel({ selected, config }: { selected: Pass | null; config: Config }) {
+  const [inputs, setInputs] = useState<RfInputs>(rfDefaults);
+  const satellite = config.satellites.find(s => s.name === selected?.satellite);
+  const station = config.stations.find(s => s.name === selected?.station);
+  const result = useMemo(() => {
+    if (!selected || !satellite || !station) return null;
+    try {
+      const middle = (Date.parse(selected.aos) + Date.parse(selected.los)) / 2;
+      const rangeKm = slantRangeKm(satellite, station, middle);
+      return { rangeKm, ...linkBudget(rangeKm, inputs) };
+    } catch { return null; }
+  }, [selected, satellite, station, inputs]);
+  return (
+    <section className="panel rf-panel" aria-label="RF link budget calculator">
+      <div className="panel-heading">
+        <h2>Communication feasibility <span className="pill">RF ESTIMATE</span></h2>
+      </div>
+      <p className="rf-disclaimer">
+        Free-space path loss estimate, not a measured or validated link budget. Atmospheric,
+        polarization, coding, pointing and receiver noise effects require mission-specific analysis.
+      </p>
+      {!selected ? (
+        <div className="empty">Select a communication pass from the schedule to estimate its mid-pass RF budget.</div>
+      ) : (
+        <>
+          <div className="rf-fields">
+            {([
+              ["Frequency (MHz)", "frequencyMHz"],
+              ["TX power (dBm)", "txPowerDbm"],
+              ["TX gain (dBi)", "txGainDbi"],
+              ["RX gain (dBi)", "rxGainDbi"],
+              ["Additional losses (dB)", "lossesDb"],
+              ["RX threshold (dBm)", "receiverThresholdDbm"],
+            ] as [string, keyof RfInputs][]).map(([label, key]) => (
+              <label key={key}>{label}
+                <input type="number" aria-label={label} step="any" value={inputs[key]}
+                  onChange={e => setInputs(old => ({ ...old, [key]: Number(e.target.value) }))} />
+              </label>
+            ))}
+          </div>
+          {result ? (
+            <div className="rf-results">
+              <div><small>Slant range at midpoint</small><strong>{result.rangeKm.toFixed(0)} km</strong></div>
+              <div><small>Free-space path loss</small><strong>{result.freeSpaceLossDb.toFixed(1)} dB</strong></div>
+              <div><small>Estimated received power</small><strong>{result.receivedPowerDbm.toFixed(1)} dBm</strong></div>
+              <div><small>Margin vs. assumed threshold</small>
+                <strong className={result.marginDb < 0 ? "rf-negative" : "rf-positive"}>
+                  {result.marginDb.toFixed(1)} dB
+                </strong>
+              </div>
+            </div>
+          ) : <div role="alert">RF estimate unavailable for this pass or these inputs.</div>}
+        </>
+      )}
+    </section>
   );
 }
