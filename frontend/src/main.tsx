@@ -17,7 +17,7 @@ import {
 } from "./engine";
 import "./style.css";
 import { catalogLookup, tleAgeDays } from "./catalog";
-import { linkBudget, rfDefaults, slantRangeKm, type RfInputs } from "./rf";
+import { dopplerEstimate, linkBudget, rfDefaults, slantRangeKm, type RfInputs } from "./rf";
 import {
   History,
   emptyHistory,
@@ -2045,7 +2045,8 @@ function RfPanel({ selected, config }: { selected: Pass | null; config: Config }
     try {
       const middle = (Date.parse(selected.aos) + Date.parse(selected.los)) / 2;
       const rangeKm = slantRangeKm(satellite, station, middle);
-      return { rangeKm, ...linkBudget(rangeKm, inputs) };
+      const doppler = dopplerEstimate(satellite, station, middle, inputs.frequencyMHz);
+      return { rangeKm, ...linkBudget(rangeKm, inputs), ...doppler };
     } catch { return null; }
   }, [selected, satellite, station, inputs]);
   return (
@@ -2079,6 +2080,8 @@ function RfPanel({ selected, config }: { selected: Pass | null; config: Config }
           {result ? (
             <div className="rf-results">
               <div><small>Slant range at midpoint</small><strong>{result.rangeKm.toFixed(0)} km</strong></div>
+              <div><small>Line-of-sight range rate</small><strong>{result.rangeRateKmS.toFixed(3)} km/s</strong></div>
+              <div><small>Estimated Doppler shift</small><strong>{result.dopplerHz.toFixed(0)} Hz</strong></div>
               <div><small>Free-space path loss</small><strong>{result.freeSpaceLossDb.toFixed(1)} dB</strong></div>
               <div><small>Estimated received power</small><strong>{result.receivedPowerDbm.toFixed(1)} dBm</strong></div>
               <div><small>Margin vs. assumed threshold</small>
