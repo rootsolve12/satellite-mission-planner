@@ -2126,3 +2126,9 @@ input[type="range"] {
 @media (max-width: 420px) {
   .rf-fields, .rf-results { grid-template-columns: 1fr; }
 }
+
+.registry-toolbar { margin: 14px 0 16px; padding: 14px 16px; border: 1px solid #283c43;
+  border-radius: 10px; background: #121d23; display: flex; align-items: end; justify-content: space-between; gap: 14px; flex-wrap: wrap; }
+.registry-toolbar label { display: flex; flex-direction: column; gap: 7px; font-size: 11px; color: #98acb4; width: min(100%, 360px); }
+.registry-toolbar input { width: 100%; border: 1px solid #3a5359; border-radius: 7px; color: #f1fcf8; background: #0e171c; padding: 10px; }
+.registry-toolbar span { font: 11px "IBM Plex Mono", monospace; color: #91c5b2; padding-bottom: 10px; }
