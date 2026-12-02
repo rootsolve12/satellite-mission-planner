@@ -60,8 +60,14 @@ public class Optimizer {
         }
       }
       if (component.size() > EXACT_LIMIT) {
-        for (var p : planner.schedule(config, component)) {
-          output.put(p, p);
+        var scheduled = planner.schedule(config, component);
+        for (var p : component) {
+          var match = scheduled.stream()
+              .filter(q -> q.satellite().equals(p.satellite()) &&
+                  q.station().equals(p.station()) &&
+                  q.aos().equals(p.aos()) && q.los().equals(p.los()))
+              .findFirst().orElseThrow();
+          output.put(p, match);
         }
       } else {
         component.sort(Comparator.comparingInt(Planner.Pass::priority).reversed()
