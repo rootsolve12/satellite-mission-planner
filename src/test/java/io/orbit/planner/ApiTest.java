@@ -39,6 +39,17 @@ class ApiTest {
   }
 
   @Test
+  void exposesWeightedSchedulingWithoutPersistingDraft() {
+    var original = http.getForObject("/api/config", Planner.Config.class);
+    var response = http.postForEntity("/api/optimize",
+        new Api.PlanRequest(original, "2000-06-28T00:00:00Z", 24),
+        JsonNode.class);
+    assertEquals(HttpStatus.OK, response.getStatusCode());
+    assertTrue(response.getBody().path("passes").isArray());
+    assertTrue(response.getBody().path("method").asText().contains("weighted"));
+  }
+
+  @Test
   void persistsBoundedHistoryAndRejectsInvalidShape() {
     var body =
         Map.of(
