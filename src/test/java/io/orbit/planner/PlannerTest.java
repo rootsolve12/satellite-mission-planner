@@ -87,6 +87,16 @@ class PlannerTest {
   }
 
   @Test
+  void refinesVisibilityCrossingsBeyondTwentySecondGrid() throws Exception {
+    var predicted = planner.predict(demo(), "2000-06-28T00:00:00Z", 24);
+    var start = java.time.Instant.parse("2000-06-28T00:00:00Z");
+    assertFalse(predicted.isEmpty());
+    assertTrue(predicted.stream().anyMatch(p ->
+        java.time.Duration.between(start, java.time.Instant.parse(p.aos())).toMillis() % 20000 != 0
+        || java.time.Duration.between(start, java.time.Instant.parse(p.los())).toMillis() % 20000 != 0));
+  }
+
+  @Test
   void matchesPublishedValladoEpochPosition() throws Exception {
     var s = demo().satellites().get(0);
     var tle = new org.orekit.propagation.analytical.tle.TLE(s.line1(), s.line2());
