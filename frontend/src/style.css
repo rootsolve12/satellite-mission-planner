@@ -2091,3 +2091,38 @@ input[type="range"] {
   color: #a3d8bb;
   border-color: #33584a;
 }
+
+
+/* Catalog discovery and RF planning extension */
+.catalog-import {
+  margin: 12px 0 16px;
+  border: 1px solid #325d60;
+  background: linear-gradient(130deg, rgba(38, 97, 91, .2), rgba(21, 33, 44, .65));
+  border-radius: 12px;
+  padding: 17px;
+}
+.catalog-import b { font-size: 13px; color: #c0f8e1; }
+.catalog-import p, .rf-disclaimer { line-height: 1.6; color: #a1b7bd; font-size: 12px; }
+.catalog-import-row { display: flex; align-items: end; gap: 12px; flex-wrap: wrap; }
+.catalog-import-row label { min-width: 145px; flex: 1; }
+.catalog-import-row button { min-height: 39px; }
+.catalog-epoch { margin-top: 12px; font-size: 11px; line-height: 1.7; color: #98acb1; }
+.stale-warning { color: #ffc48d; }
+.rf-panel { margin-top: 18px; }
+.rf-disclaimer { max-width: 850px; margin: 0 0 18px; }
+.rf-fields { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.rf-fields label { display: flex; flex-direction: column; gap: 8px; font-size: 11px; color: #94adb6; }
+.rf-fields input { min-width: 0; width: 100%; border: 1px solid #31434b; border-radius: 7px; background: #101a20; color: #e2eded; padding: 10px; }
+.rf-results { margin-top: 18px; display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: 12px; }
+.rf-results > div { display: flex; flex-direction: column; gap: 8px; border: 1px solid #2d3f45; padding: 15px; border-radius: 9px; background: #101d23; }
+.rf-results small { font-size: 10px; color: #9eb5b8; line-height: 1.4; }
+.rf-results strong { font: 600 18px "IBM Plex Mono", monospace; color: #ecf9f4; }
+.rf-results .rf-negative { color: #ffab9e; }
+.rf-results .rf-positive { color: #8ff5c5; }
+@media (max-width: 760px) {
+  .rf-fields { grid-template-columns: repeat(2, minmax(0,1fr)); }
+  .rf-results { grid-template-columns: repeat(2, minmax(0,1fr)); }
+}
+@media (max-width: 420px) {
+  .rf-fields, .rf-results { grid-template-columns: 1fr; }
+}
