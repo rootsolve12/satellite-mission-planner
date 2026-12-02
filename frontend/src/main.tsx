@@ -107,6 +107,9 @@ export function App() {
   const base = Date.parse(start + "Z");
   const current = base + minute * 60000;
   const pendingWindow = draftStart !== start || draftHours !== hours;
+  const staleMissionNames = config.satellites
+    .filter(s => Math.abs(tleAgeDays(s, base)) > 14)
+    .map(s => s.name);
   async function run(c: Config = config, s = draftStart, h = draftHours) {
     if (operation.current) return null;
     operation.current = true;
@@ -772,6 +775,15 @@ export function App() {
               ✓ {toast}
             </div>
           )}
+          {staleMissionNames.length > 0 &&
+            (tab === "Overview" || tab === "Schedule" || tab === "Monitoring") && (
+              <div className="pending-window" role="status">
+                Orbital data age warning: {staleMissionNames.length} of {config.satellites.length} missions
+                have TLE epochs more than 14 days from this plan date. Prediction accuracy may degrade.
+                Inspect: {staleMissionNames.slice(0, 3).join(", ")}
+                {staleMissionNames.length > 3 ? "…" : ""}
+              </div>
+            )}
           {(tab === "Overview" || tab === "Schedule") && (
             <>
               <div className="planning-strip">
