@@ -312,6 +312,26 @@ export function predict(c: Config, start: string, hours: number) {
         peak = 0,
         rise = 0,
         last = 0;
+      const lookAt = (time: number) => {
+        const d = new Date(time);
+        const v = orbit.propagate(rec, d);
+        if (!v || !v.position) throw Error("Orbit propagation failed");
+        return orbit.ecfToLookAngles(
+          observer, orbit.eciToEcf(v.position, orbit.gstime(d)),
+        );
+      };
+      const crossing = (low: number, high: number) => {
+        const initial = lookAt(low).elevation * 180 / Math.PI >= st.minElevation;
+        for (let i = 0; i < 6 && high - low > 1000; i++) {
+          const mid = (low + high) / 2;
+          if ((lookAt(mid).elevation * 180 / Math.PI >= st.minElevation) === initial)
+            low = mid;
+          else high = mid;
+        }
+        return Math.round((low + high) / 2);
+      };
+      let previous: number | null = null;
+      let wasVisible = false;
       const add = (los: number) => {
         if (aos === null || los <= aos) return;
         out.push({
@@ -330,27 +350,24 @@ export function predict(c: Config, start: string, hours: number) {
         });
       };
       for (let t = begin; t <= end; t += 20000) {
-        const d = new Date(t),
-          v = orbit.propagate(rec, d);
-        if (!v || !v.position) throw Error("Orbit propagation failed");
-        const look = orbit.ecfToLookAngles(
-          observer,
-          orbit.eciToEcf(v.position, orbit.gstime(d)),
-        );
+        const look = lookAt(t);
         const el = (look.elevation * 180) / Math.PI,
           az = (look.azimuth * 180) / Math.PI;
-        if (el >= st.minElevation) {
+        const visible = el >= st.minElevation;
+        if (visible) {
           if (aos === null) {
-            aos = t;
+            aos = previous !== null && !wasVisible ? crossing(previous, t) : t;
             peak = el;
-            rise = az;
+            rise = lookAt(aos).azimuth * 180 / Math.PI;
           }
           peak = Math.max(peak, el);
           last = az;
         } else if (aos !== null) {
-          add(t);
+          add(previous !== null && wasVisible ? crossing(previous, t) : t);
           aos = null;
         }
+        previous = t;
+        wasVisible = visible;
       }
       if (aos !== null) add(end);
     }
