@@ -82,6 +82,7 @@ export function App() {
     [history, setHistory] = useState<History>(emptyHistory()),
     [draftStart, setStart] = useState(EPOCH),
     [draftHours, setHours] = useState(24),
+    [strategy, setStrategy] = useState<"greedy" | "weighted">("greedy"),
     [plan, setPlan] = useState({ start: EPOCH, hours: 24 }),
     [busy, setBusy] = useState(true),
     [error, setError] = useState(""),
@@ -113,7 +114,7 @@ export function App() {
     setError("");
     try {
       planningTime(s + "Z", h);
-      const p = await generate(c, new Date(s + "Z").toISOString(), h);
+      const p = await generate(c, new Date(s + "Z").toISOString(), h, strategy);
       await saveConfig(c);
       try {
         const old = await readHistory();
@@ -798,6 +799,14 @@ export function App() {
                         {h} hours
                       </option>
                     ))}
+                  </select>
+                </label>
+                <label>
+                  Scheduling mode
+                  <select aria-label="Scheduling mode" value={strategy}
+                    onChange={e => setStrategy(e.target.value as "greedy" | "weighted")}>
+                    <option value="greedy">Priority first</option>
+                    <option value="weighted">Weighted airtime</option>
                   </select>
                 </label>
                 <div className="strip-note">
@@ -1752,7 +1761,7 @@ export function App() {
                 : "Java mission planning service"}
             </span>
             <span>
-              Historical or imported TLE · Simulated telemetry · Priority-based
+              Historical or imported TLE · Simulated telemetry · Selectable scheduling
               scheduling
             </span>
           </footer>
