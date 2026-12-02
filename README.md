@@ -34,6 +34,11 @@ The publicly hosted demo is a separate deployment and is **not** automatically u
 ### Planned but not yet implemented
 Globally optimal scheduling with a general constraint solver, partial contacts and antenna slew constraints, modern OMM for six-digit IDs, role-based authentication, actual live spacecraft telemetry, and operations-grade RF and orbit accuracy validation remain outside this development increment.
 
+## Run locally in Docker
+
+Run `docker compose up --build` and visit `http://127.0.0.1:8080`.
+This builds the React frontend, runs frontend and Java tests, and packages the Spring Boot JAR in a multi-stage Docker build. The Compose port is deliberately bound only to `127.0.0.1`; do **not** expose this unauthenticated demo to the public internet. H2 configuration and history persist in the named `mission-planner-data` volume.
+
 ## Run the executable
 
 Install Java 17+, download and extract the ZIP from Releases, and open `run.bat` on Windows or execute `sh run.sh` on macOS/Linux. Visit http://localhost:8080. No Node, Maven or external database is required to run the JAR.
