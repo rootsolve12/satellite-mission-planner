@@ -297,3 +297,14 @@ it("exposes satellite catalog import and RF analysis without pretending data is 
   expect(screen.getByRole("region", { name: "RF link budget calculator" })).toBeTruthy();
   expect(screen.getByText(/Select a communication pass from the schedule/)).toBeTruthy();
 });
+
+it("filters mission cards while preserving the correct mission edit action", async () => {
+  const user = await ready();
+  await user.click(screen.getByRole("button", { name: "Mission planning", exact: true }));
+  await user.type(screen.getByLabelText("Search missions"), "Survey");
+  expect(screen.getByText("1 missions shown")).toBeTruthy();
+  expect(screen.getByRole("heading", { name: "Vanguard · Survey" })).toBeTruthy();
+  expect(screen.queryByRole("heading", { name: "Vanguard · Science" })).toBeNull();
+  await user.click(screen.getByRole("button", { name: /Edit mission & TLE/ }));
+  expect((screen.getByRole("dialog").querySelector('input[value="Vanguard · Survey"]'))).toBeTruthy();
+});
