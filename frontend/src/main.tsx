@@ -288,7 +288,7 @@ export function App() {
     });
   }
   async function persist(next: Config) {
-    const p = await run(next, start, hours);
+    const p = await run(next, draftStart, draftHours);
     if (p !== null) {
       notify("Configuration saved. Schedule recalculated.");
       setEditing(null);
@@ -1894,13 +1894,14 @@ export function App() {
                           setError("");
                           try {
                             const item = await catalogLookup(Number(noradId));
+                            setStart(item.epoch.slice(0, 16));
                             setDraft((old: any) => ({
                               ...old,
                               name: item.name,
                               line1: item.line1,
                               line2: item.line2,
                             }));
-                            notify("Imported " + item.name + " · TLE epoch " + item.epoch.slice(0, 10));
+                            notify("Imported " + item.name + " · planning start set to TLE epoch " + item.epoch.slice(0, 10));
                           } catch (e) {
                             setError(e instanceof Error ? e.message : "Catalog import failed");
                           } finally {
