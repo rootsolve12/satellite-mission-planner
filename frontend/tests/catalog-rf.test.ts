@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { parseTLE, tleAgeDays, tleEpoch } from "../src/catalog";
 import { copyInitial } from "../src/engine";
-import { linkBudget, rfDefaults, slantRangeKm } from "../src/rf";
+import { dopplerEstimate, linkBudget, rfDefaults, slantRangeKm } from "../src/rf";
 
 const s = copyInitial().satellites[0];
 describe("catalog integration", () => {
@@ -31,6 +31,12 @@ describe("RF feasibility estimates", () => {
       Date.parse("2000-06-28T01:00:00Z"));
     expect(r).toBeGreaterThan(0);
     expect(Number.isFinite(r)).toBe(true);
+  });
+  it("derives finite, signed Doppler shift from line-of-sight velocity", () => {
+    const { rangeRateKmS, dopplerHz } = dopplerEstimate(s, copyInitial().stations[0],
+      Date.parse("2000-06-28T01:00:00Z"), 437);
+    expect(Number.isFinite(rangeRateKmS)).toBe(true);
+    expect(dopplerHz).toBeCloseTo(-437e6 * rangeRateKmS / 299792.458, 4);
   });
   it("rejects invalid frequency or losses", () => {
     expect(() => linkBudget(1000, { ...rfDefaults, frequencyMHz: 0 })).toThrow();
