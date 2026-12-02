@@ -45,6 +45,15 @@ describe("visibility and resource allocation", () => {
         )
           expect(overlap(good[i], good[j])).toBe(false);
   });
+  it("refines pass boundaries beyond 20-second sampling", () => {
+    const passes = predict(copyInitial(), start, 24);
+    const begin = Date.parse(start);
+    expect(passes.some(p =>
+      (Date.parse(p.aos) - begin) % 20000 !== 0 ||
+      (Date.parse(p.los) - begin) % 20000 !== 0,
+    )).toBe(true);
+    expect(passes.every(p => Date.parse(p.aos) < Date.parse(p.los))).toBe(true);
+  });
   it("changes the winner with priority and increases capacity with antennas", () => {
     const c = copyInitial();
     const first = predict(c, start, 24).filter((p) => p.antenna).length;
