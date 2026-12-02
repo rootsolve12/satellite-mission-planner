@@ -7,7 +7,6 @@ import java.net.http.HttpResponse;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Arrays;
-import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import org.orekit.propagation.analytical.tle.TLE;
 import org.springframework.http.HttpStatus;
@@ -49,7 +48,11 @@ public class CatalogApi {
             "CelesTrak returned HTTP " + response.statusCode());
       if (response.body().length() > 4096)
         throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "Unexpected catalog response");
-      var entry = parse(noradId, response.body(), Instant.now());
+      Entry entry;
+      try { entry = parse(noradId, response.body(), Instant.now()); }
+      catch (IllegalArgumentException ex) {
+        throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, ex.getMessage(), ex);
+      }
       cache.put(noradId, new Cached(entry, Instant.now().plus(Duration.ofHours(2))));
       return entry;
     } catch (ResponseStatusException ex) {
@@ -72,8 +75,13 @@ public class CatalogApi {
     if (!TLE.isFormatOK(l1, l2) || !l1.substring(2, 7).equals(l2.substring(2, 7))
         || Integer.parseInt(l1.substring(2, 7).trim()) != requested)
       throw new IllegalArgumentException("CelesTrak response contains an invalid or mismatched TLE");
-    var tle = new TLE(l1, l2);
-    return new Entry(requested, name, l1, l2, tle.getDate().toString(),
+    int yy = Integer.parseInt(l1.substring(18, 20));
+    int year = yy < 57 ? 2000 + yy : 1900 + yy;
+    double days = Double.parseDouble(l1.substring(20, 32));
+    var epoch = java.time.LocalDate.of(year, 1, 1).atStartOfDay()
+        .plusNanos(Math.round((days - 1) * 86_400_000_000_000.0))
+        .toInstant(java.time.ZoneOffset.UTC).toString();
+    return new Entry(requested, name, l1, l2, epoch,
         "CelesTrak GP (public orbital elements)", fetchedAt.toString());
   }
 }
