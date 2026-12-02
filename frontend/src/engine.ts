@@ -1,4 +1,5 @@
 import * as orbit from "satellite.js";
+import { optimize } from "./optimize";
 export type Satellite = {
   name: string;
   line1: string;
@@ -375,14 +376,15 @@ export function predict(c: Config, start: string, hours: number) {
   return schedule(c, out);
 }
 export const browserDemo = import.meta.env.VITE_DEMO_MODE === "true";
-export async function generate(c: Config, start: string, hours: number) {
+export async function generate(c: Config, start: string, hours: number, mode: "greedy" | "weighted" = "greedy") {
   validate(c);
   planningTime(start, hours);
   if (browserDemo) {
     await new Promise((resolve) => setTimeout(resolve, 0));
-    return predict(c, start, hours);
+    const baseline = predict(c, start, hours);
+    return mode === "weighted" ? optimize(c, baseline, schedule) : baseline;
   }
-  const r = await fetch("/api/plan", {
+  const r = await fetch(mode === "weighted" ? "/api/optimize" : "/api/plan", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ config: c, start, hours }),
