@@ -283,3 +283,17 @@ it("handles invalid maintenance without saving it, then removes a valid window",
   await user.click(screen.getByRole("button", { name: "Remove ×" }));
   await waitFor(() => expect(saved().maintenance).toHaveLength(0));
 });
+
+
+it("exposes satellite catalog import and RF analysis without pretending data is live", async () => {
+  const user = await ready();
+  await user.click(screen.getByRole("button", { name: "Mission planning", exact: true }));
+  await user.click(screen.getByRole("button", { name: /Register mission/ }));
+  expect(screen.getByRole("button", { name: "Import TLE" })).toBeTruthy();
+  expect(screen.getByLabelText("NORAD catalogue ID")).toBeTruthy();
+  expect(screen.getByText(/orbital data is far from the planning epoch/i)).toBeTruthy();
+  await user.click(screen.getByRole("button", { name: "Cancel" }));
+  await user.click(screen.getByRole("button", { name: "Monitoring", exact: true }));
+  expect(screen.getByRole("region", { name: "RF link budget calculator" })).toBeTruthy();
+  expect(screen.getByText(/Select a communication pass from the schedule/)).toBeTruthy();
+});
