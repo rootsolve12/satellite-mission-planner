@@ -24,6 +24,17 @@ export function slantRangeKm(s: Satellite, st: Station, ms: number): number {
   );
   return look.rangeSat;
 }
+/** Numerical line-of-sight range rate and first-order classical Doppler estimate.
+ * Positive radial velocity means receding spacecraft and negative Doppler.
+ */
+export function dopplerEstimate(s: Satellite, st: Station, ms: number, frequencyMHz: number) {
+  if (!Number.isFinite(frequencyMHz) || frequencyMHz <= 0)
+    throw Error("Choose a positive RF frequency.");
+  const rangeRateKmS =
+    (slantRangeKm(s, st, ms + 1000) - slantRangeKm(s, st, ms - 1000)) / 2;
+  const dopplerHz = -frequencyMHz * 1_000_000 * rangeRateKmS / 299_792.458;
+  return { rangeRateKmS, dopplerHz };
+}
 export function linkBudget(rangeKm: number, p: RfInputs) {
   const values = [rangeKm, p.frequencyMHz, p.txPowerDbm,
     p.txGainDbi, p.rxGainDbi, p.lossesDb, p.receiverThresholdDbm];
