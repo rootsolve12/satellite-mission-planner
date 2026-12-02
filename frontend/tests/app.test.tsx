@@ -291,7 +291,7 @@ it("exposes satellite catalog import and RF analysis without pretending data is 
   await user.click(screen.getByRole("button", { name: /Register mission/ }));
   expect(screen.getByRole("button", { name: "Import TLE" })).toBeTruthy();
   expect(screen.getByLabelText("NORAD catalogue ID")).toBeTruthy();
-  expect(screen.getByText(/orbital data is far from the planning epoch/i)).toBeTruthy();
+  expect(screen.getByText(/TLE age at plan start:/i)).toBeTruthy();
   await user.click(screen.getByRole("button", { name: "Cancel" }));
   await user.click(screen.getByRole("button", { name: "Monitoring", exact: true }));
   expect(screen.getByRole("region", { name: "RF link budget calculator" })).toBeTruthy();
