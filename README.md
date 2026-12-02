@@ -19,6 +19,20 @@ The interface uses a locally bundled Earth-horizon and orbital-grid background. 
 
 The sample uses three mission identities on the historical Vanguard reference orbit to make resource competition visible. Stations are Chennai, Canberra and Madrid. Start at **28 June 2000** to match the supplied orbital elements. These are demonstration missions, not live satellite operations.
 
+
+## New development-branch capabilities (not yet released)
+
+- **Refined pass boundaries:** detect crossings with 20-second visibility samples, then bisect bracketed AOS/LOS crossings to a sub-second interval in both Java/Orekit and browser/satellite.js engines. Predictions are still model dependent and are **not** certified.
+- **CelesTrak GP import:** in **Mission planning → Register mission/Edit mission**, enter a NORAD catalog number and select **Import TLE**. The Java application serves a fixed-origin `GET /api/catalog?noradId=25544` endpoint; the browser-only demo connects directly to CelesTrak if CORS/network policy permits. Incoming TLEs are checked for their catalog number and checksum. Imported elements are **not** telemetry. The client selects the matching orbital epoch as the proposed planning start. A TLE age warning appears when the selected date differs from the epoch by over 14 days.
+- **Catalog limits and caching:** classic TLE records only support NORAD IDs 1–99999; newer six-digit objects require OMM support that is not implemented here. Java catalog replies are cached in memory for two hours, browser replies in localStorage for two hours. This reduces repeated requests and follows CelesTrak's one-download-per-update guidance. Importing still requires internet access; normal simulation works offline.
+- **RF feasibility panel:** in **Monitoring**, select a communication pass and vary frequency, TX power, antenna gains, assumed losses and receiver threshold. A midpoint slant range and Friis free-space received-power estimate are displayed. Values are what-if calculations **not** true receiver measurements; the model omits path fading, antenna pointing, atmospheric losses, system noise temperature, coding gain and polarization.
+- **Tests:** pure catalog parsing, malformed responses, RF inverse-square scaling and orbital range checks supplement the existing Java and TypeScript regression suites.
+
+The publicly hosted demo is a separate deployment and is **not** automatically updated when a GitHub feature branch changes.
+
+### Planned but not yet implemented
+Constraint-optimized global scheduling, partial contacts and antenna slew constraints, modern OMM for six-digit IDs, role-based authentication, actual live spacecraft telemetry, and operations-grade RF and orbit accuracy validation remain outside this development increment.
+
 ## Run the executable
 
 Install Java 17+, download and extract the ZIP from Releases, and open `run.bat` on Windows or execute `sh run.sh` on macOS/Linux. Visit http://localhost:8080. No Node, Maven or external database is required to run the JAR.
