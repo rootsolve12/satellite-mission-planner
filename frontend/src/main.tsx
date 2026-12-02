@@ -100,6 +100,7 @@ export function App() {
     [draft, setDraft] = useState<any>({}),
     [noradId, setNoradId] = useState("25544"),
     [catalogBusy, setCatalogBusy] = useState(false),
+    [registryQuery, setRegistryQuery] = useState(""),
     [maintenanceStation, setMaintenanceStation] = useState("Chennai"),
     [maintStart, setMaintStart] = useState(EPOCH),
     [maintEnd, setMaintEnd] = useState("2000-06-28T06:00");
@@ -1155,13 +1156,25 @@ export function App() {
                   <b>Orbit model with transparent scheduling</b>
                   <p>
                     Each mission uses TLE orbital elements, a frequency band,
-                    and a priority from 1–10. Higher priorities reserve
-                    resources first.
+                    and a priority from 1–10. Higher priorities reserve resources first in baseline mode;
+                    weighted mode maximizes scored contact airtime.
                   </p>
                 </div>
               </div>
+              <div className="registry-toolbar">
+                <label>
+                  Find mission
+                  <input aria-label="Search missions" type="search"
+                    placeholder="Filter by satellite name"
+                    value={registryQuery} onChange={e => setRegistryQuery(e.target.value)} />
+                </label>
+                <span>{config.satellites.filter(s =>
+                  s.name.toLowerCase().includes(registryQuery.trim().toLowerCase())).length} missions shown</span>
+              </div>
               <div className="mission-grid">
-                {config.satellites.map((s, i) => (
+                {config.satellites.map((s, i) => ({s, i}))
+                  .filter(({s}) => s.name.toLowerCase().includes(registryQuery.trim().toLowerCase()))
+                  .map(({s, i}) => (
                   <section className="panel mission-card" key={s.name}>
                     <div
                       className="mission-orbit"
@@ -1178,6 +1191,12 @@ export function App() {
                       </div>
                       <h2>{s.name}</h2>
                       <p>Two-line orbital elements · SGP4 propagation</p>
+                      <div className="catalog-epoch">
+                        TLE epoch: {new Date(Date.parse(plan.start + "Z") -
+                          tleAgeDays(s, base) * 86400000).toISOString().slice(0, 10)}
+                        {Math.abs(tleAgeDays(s, base)) > 14 &&
+                          <span className="stale-warning"> · Stale for planned date</span>}
+                      </div>
                       <span className="pill mission-status">
                         {active.some((p) => p.satellite === s.name)
                           ? "IN CONTACT · REPLAY"
@@ -1262,8 +1281,20 @@ export function App() {
           )}
           {tab === "Stations" && (
             <>
+              <div className="registry-toolbar">
+                <label>
+                  Find station
+                  <input aria-label="Search ground stations" type="search"
+                    placeholder="Filter by station name"
+                    value={registryQuery} onChange={e => setRegistryQuery(e.target.value)} />
+                </label>
+                <span>{config.stations.filter(s =>
+                  s.name.toLowerCase().includes(registryQuery.trim().toLowerCase())).length} stations shown</span>
+              </div>
               <div className="station-grid">
-                {config.stations.map((s, i) => (
+                {config.stations.map((s, i) => ({s, i}))
+                  .filter(({s}) => s.name.toLowerCase().includes(registryQuery.trim().toLowerCase()))
+                  .map(({s, i}) => (
                   <section className="panel station-card" key={s.name}>
                     <div className="panel-heading">
                       <span className="station-symbol">
