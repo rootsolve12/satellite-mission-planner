@@ -1,0 +1,11 @@
+services:
+  mission-planner:
+    build: .
+    ports:
+      # Localhost only: this demonstration API has no authentication.
+      - "127.0.0.1:8080:8080"
+    volumes:
+      - mission-planner-data:/app/data
+    restart: unless-stopped
+volumes:
+  mission-planner-data:

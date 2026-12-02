@@ -16,6 +16,8 @@ import {
   planningTime,
 } from "./engine";
 import "./style.css";
+import { catalogLookup, tleAgeDays } from "./catalog";
+import { dopplerEstimate, linkBudget, rfDefaults, slantRangeKm, type RfInputs } from "./rf";
 import {
   History,
   emptyHistory,
@@ -80,6 +82,7 @@ export function App() {
     [history, setHistory] = useState<History>(emptyHistory()),
     [draftStart, setStart] = useState(EPOCH),
     [draftHours, setHours] = useState(24),
+    [strategy, setStrategy] = useState<"greedy" | "weighted">("greedy"),
     [plan, setPlan] = useState({ start: EPOCH, hours: 24 }),
     [busy, setBusy] = useState(true),
     [error, setError] = useState(""),
@@ -95,6 +98,9 @@ export function App() {
       index: number;
     } | null>(null),
     [draft, setDraft] = useState<any>({}),
+    [noradId, setNoradId] = useState("25544"),
+    [catalogBusy, setCatalogBusy] = useState(false),
+    [registryQuery, setRegistryQuery] = useState(""),
     [maintenanceStation, setMaintenanceStation] = useState("Chennai"),
     [maintStart, setMaintStart] = useState(EPOCH),
     [maintEnd, setMaintEnd] = useState("2000-06-28T06:00");
@@ -102,6 +108,9 @@ export function App() {
   const base = Date.parse(start + "Z");
   const current = base + minute * 60000;
   const pendingWindow = draftStart !== start || draftHours !== hours;
+  const staleMissionNames = config.satellites
+    .filter(s => Math.abs(tleAgeDays(s, base)) > 14)
+    .map(s => s.name);
   async function run(c: Config = config, s = draftStart, h = draftHours) {
     if (operation.current) return null;
     operation.current = true;
@@ -109,7 +118,7 @@ export function App() {
     setError("");
     try {
       planningTime(s + "Z", h);
-      const p = await generate(c, new Date(s + "Z").toISOString(), h);
+      const p = await generate(c, new Date(s + "Z").toISOString(), h, strategy);
       await saveConfig(c);
       try {
         const old = await readHistory();
@@ -284,7 +293,7 @@ export function App() {
     });
   }
   async function persist(next: Config) {
-    const p = await run(next, start, hours);
+    const p = await run(next, draftStart, draftHours);
     if (p !== null) {
       notify("Configuration saved. Schedule recalculated.");
       setEditing(null);
@@ -767,6 +776,15 @@ export function App() {
               ✓ {toast}
             </div>
           )}
+          {staleMissionNames.length > 0 &&
+            (tab === "Overview" || tab === "Schedule" || tab === "Monitoring") && (
+              <div className="pending-window" role="status">
+                Orbital data age warning: {staleMissionNames.length} of {config.satellites.length} missions
+                have TLE epochs more than 14 days from this plan date. Prediction accuracy may degrade.
+                Inspect: {staleMissionNames.slice(0, 3).join(", ")}
+                {staleMissionNames.length > 3 ? "…" : ""}
+              </div>
+            )}
           {(tab === "Overview" || tab === "Schedule") && (
             <>
               <div className="planning-strip">
@@ -796,8 +814,16 @@ export function App() {
                     ))}
                   </select>
                 </label>
+                <label>
+                  Scheduling mode
+                  <select aria-label="Scheduling mode" value={strategy}
+                    onChange={e => setStrategy(e.target.value as "greedy" | "weighted")}>
+                    <option value="greedy">Priority first</option>
+                    <option value="weighted">Weighted airtime</option>
+                  </select>
+                </label>
                 <div className="strip-note">
-                  SGP4 / SDP4<span>20-second visibility sampling</span>
+                  SGP4 / SDP4<span>20-second brackets · refined crossings</span>
                 </div>
               </div>
               {pendingWindow && (
@@ -1130,13 +1156,25 @@ export function App() {
                   <b>Orbit model with transparent scheduling</b>
                   <p>
                     Each mission uses TLE orbital elements, a frequency band,
-                    and a priority from 1–10. Higher priorities reserve
-                    resources first.
+                    and a priority from 1–10. Higher priorities reserve resources first in baseline mode;
+                    weighted mode maximizes scored contact airtime.
                   </p>
                 </div>
               </div>
+              <div className="registry-toolbar">
+                <label>
+                  Find mission
+                  <input aria-label="Search missions" type="search"
+                    placeholder="Filter by satellite name"
+                    value={registryQuery} onChange={e => setRegistryQuery(e.target.value)} />
+                </label>
+                <span>{config.satellites.filter(s =>
+                  s.name.toLowerCase().includes(registryQuery.trim().toLowerCase())).length} missions shown</span>
+              </div>
               <div className="mission-grid">
-                {config.satellites.map((s, i) => (
+                {config.satellites.map((s, i) => ({s, i}))
+                  .filter(({s}) => s.name.toLowerCase().includes(registryQuery.trim().toLowerCase()))
+                  .map(({s, i}) => (
                   <section className="panel mission-card" key={s.name}>
                     <div
                       className="mission-orbit"
@@ -1153,6 +1191,12 @@ export function App() {
                       </div>
                       <h2>{s.name}</h2>
                       <p>Two-line orbital elements · SGP4 propagation</p>
+                      <div className="catalog-epoch">
+                        TLE epoch: {new Date(Date.parse(plan.start + "Z") -
+                          tleAgeDays(s, base) * 86400000).toISOString().slice(0, 10)}
+                        {Math.abs(tleAgeDays(s, base)) > 14 &&
+                          <span className="stale-warning"> · Stale for planned date</span>}
+                      </div>
                       <span className="pill mission-status">
                         {active.some((p) => p.satellite === s.name)
                           ? "IN CONTACT · REPLAY"
@@ -1237,8 +1281,20 @@ export function App() {
           )}
           {tab === "Stations" && (
             <>
+              <div className="registry-toolbar">
+                <label>
+                  Find station
+                  <input aria-label="Search ground stations" type="search"
+                    placeholder="Filter by station name"
+                    value={registryQuery} onChange={e => setRegistryQuery(e.target.value)} />
+                </label>
+                <span>{config.stations.filter(s =>
+                  s.name.toLowerCase().includes(registryQuery.trim().toLowerCase())).length} stations shown</span>
+              </div>
               <div className="station-grid">
-                {config.stations.map((s, i) => (
+                {config.stations.map((s, i) => ({s, i}))
+                  .filter(({s}) => s.name.toLowerCase().includes(registryQuery.trim().toLowerCase()))
+                  .map(({s, i}) => (
                   <section className="panel station-card" key={s.name}>
                     <div className="panel-heading">
                       <span className="station-symbol">
@@ -1551,6 +1607,7 @@ export function App() {
                   </span>
                 </section>
               )}
+              <RfPanel selected={selected} config={config} />
               <section className="panel">
                 <div className="panel-heading">
                   <h2>Contacts at replay time</h2>
@@ -1747,7 +1804,7 @@ export function App() {
                 : "Java mission planning service"}
             </span>
             <span>
-              Historical TLE fixture · Simulated telemetry · Priority-based
+              Historical or imported TLE · Simulated telemetry · Selectable scheduling
               scheduling
             </span>
           </footer>
@@ -1863,6 +1920,66 @@ export function App() {
                       }
                     />
                   </label>
+                  <div className="catalog-import">
+                    <div>
+                      <b>Import orbital elements</b>
+                      <p>Look up a current public CelesTrak TLE by NORAD catalogue ID. The imported orbit is not spacecraft telemetry.</p>
+                    </div>
+                    <div className="catalog-import-row">
+                      <label>
+                        NORAD ID
+                        <input
+                          aria-label="NORAD catalogue ID"
+                          type="number"
+                          min="1"
+                          max="99999"
+                          value={noradId}
+                          onChange={(e) => setNoradId(e.target.value)}
+                        />
+                      </label>
+                      <button
+                        type="button"
+                        className="button secondary"
+                        disabled={catalogBusy || busy}
+                        onClick={async () => {
+                          setCatalogBusy(true);
+                          setError("");
+                          try {
+                            const item = await catalogLookup(Number(noradId));
+                            setStart(item.epoch.slice(0, 16));
+                            setDraft((old: any) => ({
+                              ...old,
+                              name: item.name,
+                              line1: item.line1,
+                              line2: item.line2,
+                            }));
+                            notify("Imported " + item.name + " · planning start set to TLE epoch " + item.epoch.slice(0, 10));
+                          } catch (e) {
+                            setError(e instanceof Error ? e.message : "Catalog import failed");
+                          } finally {
+                            setCatalogBusy(false);
+                          }
+                        }}
+                      >
+                        {catalogBusy ? "Looking up…" : "Import TLE"}
+                      </button>
+                    </div>
+                    {draft.line1 && /^1 /.test(draft.line1) && (
+                      <div className="catalog-epoch" role="note">
+                        {(() => {
+                          const age = tleAgeDays(draft as Satellite, Date.parse(draftStart + "Z"));
+                          return (
+                            <>
+                              TLE age at plan start: <strong>{Math.abs(age).toFixed(1)} days</strong>
+                              {Math.abs(age) > 14 && (
+                                <span className="stale-warning"> · Warning: orbital data is far from the planning epoch; prediction accuracy can degrade.</span>
+                              )}
+                            </>
+                          );
+                        })()}
+                      </div>
+                    )}
+                  </div>
                   <p className="form-help">
                     The sample missions share a historical reference orbit to
                     make resource competition visible.
@@ -1947,5 +2064,66 @@ export function App() {
         </div>
       )}
     </div>
+  );
+}
+
+function RfPanel({ selected, config }: { selected: Pass | null; config: Config }) {
+  const [inputs, setInputs] = useState<RfInputs>(rfDefaults);
+  const satellite = config.satellites.find(s => s.name === selected?.satellite);
+  const station = config.stations.find(s => s.name === selected?.station);
+  const result = useMemo(() => {
+    if (!selected || !satellite || !station) return null;
+    try {
+      const middle = (Date.parse(selected.aos) + Date.parse(selected.los)) / 2;
+      const rangeKm = slantRangeKm(satellite, station, middle);
+      const doppler = dopplerEstimate(satellite, station, middle, inputs.frequencyMHz);
+      return { rangeKm, ...linkBudget(rangeKm, inputs), ...doppler };
+    } catch { return null; }
+  }, [selected, satellite, station, inputs]);
+  return (
+    <section className="panel rf-panel" aria-label="RF link budget calculator">
+      <div className="panel-heading">
+        <h2>Communication feasibility <span className="pill">RF ESTIMATE</span></h2>
+      </div>
+      <p className="rf-disclaimer">
+        Free-space path loss estimate, not a measured or validated link budget. Atmospheric,
+        polarization, coding, pointing and receiver noise effects require mission-specific analysis.
+      </p>
+      {!selected ? (
+        <div className="empty">Select a communication pass from the schedule to estimate its mid-pass RF budget.</div>
+      ) : (
+        <>
+          <div className="rf-fields">
+            {([
+              ["Frequency (MHz)", "frequencyMHz"],
+              ["TX power (dBm)", "txPowerDbm"],
+              ["TX gain (dBi)", "txGainDbi"],
+              ["RX gain (dBi)", "rxGainDbi"],
+              ["Additional losses (dB)", "lossesDb"],
+              ["RX threshold (dBm)", "receiverThresholdDbm"],
+            ] as [string, keyof RfInputs][]).map(([label, key]) => (
+              <label key={key}>{label}
+                <input type="number" aria-label={label} step="any" value={inputs[key]}
+                  onChange={e => setInputs(old => ({ ...old, [key]: Number(e.target.value) }))} />
+              </label>
+            ))}
+          </div>
+          {result ? (
+            <div className="rf-results">
+              <div><small>Slant range at midpoint</small><strong>{result.rangeKm.toFixed(0)} km</strong></div>
+              <div><small>Line-of-sight range rate</small><strong>{result.rangeRateKmS.toFixed(3)} km/s</strong></div>
+              <div><small>Estimated Doppler shift</small><strong>{result.dopplerHz.toFixed(0)} Hz</strong></div>
+              <div><small>Free-space path loss</small><strong>{result.freeSpaceLossDb.toFixed(1)} dB</strong></div>
+              <div><small>Estimated received power</small><strong>{result.receivedPowerDbm.toFixed(1)} dBm</strong></div>
+              <div><small>Margin vs. assumed threshold</small>
+                <strong className={result.marginDb < 0 ? "rf-negative" : "rf-positive"}>
+                  {result.marginDb.toFixed(1)} dB
+                </strong>
+              </div>
+            </div>
+          ) : <div role="alert">RF estimate unavailable for this pass or these inputs.</div>}
+        </>
+      )}
+    </section>
   );
 }

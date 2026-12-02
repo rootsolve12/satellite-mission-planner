@@ -18,6 +18,30 @@ jobs:
           cache: npm
           cache-dependency-path: frontend/package-lock.json
       - run: sh build.sh
+      - name: Build verified container
+        run: docker build --progress=plain -t satellite-mission-planner:ci .
+      - name: Container HTTP smoke test
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker run -d --name orbit-ci -p 127.0.0.1:18080:8080 satellite-mission-planner:ci
+          trap 'docker logs orbit-ci || true; docker rm -f orbit-ci || true' EXIT
+          for attempt in $(seq 1 40); do
+            if curl -fsS http://127.0.0.1:18080/api/config -o /tmp/orbit-config.json; then break; fi
+            sleep 2
+          done
+          python3 - <<'PY'
+          import json
+          c = json.load(open('/tmp/orbit-config.json'))
+          assert c['satellites'] and c['stations']
+          PY
+          curl -fsS 'http://127.0.0.1:18080/api/plan?hours=6' -o /tmp/orbit-plan.json
+          python3 - <<'PY'
+          import json
+          p = json.load(open('/tmp/orbit-plan.json'))
+          assert isinstance(p['passes'], list) and len(p['passes']) > 0
+          PY
+
       - run: |
           mkdir demo
           cp target/satellite-mission-planner-2.1.0.jar run.sh run.bat README.md demo/
