@@ -11,10 +11,12 @@ import org.springframework.web.bind.annotation.*;
 @RequestMapping("/api")
 public class Api {
   private final Planner planner;
+  private final Optimizer optimizer;
   private final JdbcTemplate db;
   private final ObjectMapper json;
 
-  public Api(Planner p, JdbcTemplate d, ObjectMapper j) throws Exception {
+  public Api(Planner p, Optimizer o, JdbcTemplate d, ObjectMapper j) throws Exception {
+    optimizer = o;
     planner = p;
     db = d;
     json = j;
@@ -76,6 +78,15 @@ public class Api {
       throw new IllegalArgumentException("Planning start is required");
     return Map.of(
         "passes", planner.schedule(r.config(), planner.predict(r.config(), r.start(), r.hours())));
+  }
+
+  @PostMapping("/optimize")
+  public Map<String, Object> optimizedPreview(@RequestBody PlanRequest r) {
+    if (r == null || r.start() == null)
+      throw new IllegalArgumentException("Planning start is required");
+    var candidates = planner.predict(r.config(), r.start(), r.hours());
+    return Map.of("passes", optimizer.optimize(r.config(), candidates),
+        "method", "Component-level weighted airtime; exact at up to 18 conflicting windows, otherwise greedy fallback");
   }
 
   @GetMapping("/history")
