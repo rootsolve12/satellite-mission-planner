@@ -117,6 +117,24 @@ public class Planner {
         throw new IllegalArgumentException("Maintenance needs a known station and end after start");
   }
 
+  // Refine the 20-second visibility brackets to less than one second.
+  private AbsoluteDate crossing(TLEPropagator prop, TopocentricFrame frame,
+      double threshold, AbsoluteDate lo, AbsoluteDate hi) {
+    boolean initial = above(prop, frame, threshold, lo);
+    for (int i = 0; i < 6 && hi.durationFrom(lo) > 1; i++) {
+      var mid = lo.shiftedBy(hi.durationFrom(lo) / 2);
+      if (above(prop, frame, threshold, mid) == initial) lo = mid;
+      else hi = mid;
+    }
+    return lo.shiftedBy(hi.durationFrom(lo) / 2);
+  }
+
+  private boolean above(TLEPropagator prop, TopocentricFrame frame,
+      double threshold, AbsoluteDate t) {
+    var pos = prop.getPVCoordinates(t, earth.getBodyFrame()).getPosition();
+    return Math.toDegrees(frame.getElevation(pos, earth.getBodyFrame(), t)) >= threshold;
+  }
+
   public List<Pass> predict(Config c, String start, int hours) {
     validate(c);
     if (hours < 1 || hours > 72) throw new IllegalArgumentException("Hours must be 1–72");
@@ -135,26 +153,34 @@ public class Planner {
                     station.altitude()),
                 station.name());
         AbsoluteDate aos = null;
+        AbsoluteDate previous = null;
+        boolean wasVisible = false;
         double max = 0, rise = 0, lastAz = 0;
         for (var t = begin; t.compareTo(end) <= 0; t = t.shiftedBy(20)) {
           var pos = prop.getPVCoordinates(t, earth.getBodyFrame()).getPosition();
           double el = Math.toDegrees(frame.getElevation(pos, earth.getBodyFrame(), t));
           double az = Math.toDegrees(frame.getAzimuth(pos, earth.getBodyFrame(), t));
-          if (el >= station.minElevation()) {
+          boolean visible = el >= station.minElevation();
+          if (visible) {
             if (aos == null) {
-              aos = t;
-              rise = az;
+              aos = previous != null && !wasVisible
+                  ? crossing(prop, frame, station.minElevation(), previous, t) : t;
+              rise = Math.toDegrees(frame.getAzimuth(
+                  prop.getPVCoordinates(aos, earth.getBodyFrame()).getPosition(),
+                  earth.getBodyFrame(), aos));
               max = el;
             }
             max = Math.max(max, el);
             lastAz = az;
           } else if (aos != null && t.compareTo(aos) > 0) {
+            var los = previous != null && wasVisible
+                ? crossing(prop, frame, station.minElevation(), previous, t) : t;
             out.add(
                 new Pass(
                     sat.name(),
                     station.name(),
                     iso(aos),
-                    iso(t),
+                    iso(los),
                     max,
                     rise,
                     lastAz,
@@ -165,6 +191,8 @@ public class Planner {
                     ""));
             aos = null;
           }
+          previous = t;
+          wasVisible = visible;
         }
         if (aos != null && end.compareTo(aos) > 0)
           out.add(
